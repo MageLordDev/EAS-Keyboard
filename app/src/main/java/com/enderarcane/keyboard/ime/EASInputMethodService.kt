@@ -6,6 +6,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.enderarcane.keyboard.ui.KeyboardView
 import com.enderarcane.keyboard.util.Prefs
+import com.enderarcane.keyboard.plugins.PluginManager
 
 /**
  * Core Input Method Service.
@@ -20,6 +21,7 @@ class EASInputMethodService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        PluginManager.init(this)
     }
 
     override fun onCreateInputView(): View {
@@ -51,8 +53,9 @@ class EASInputMethodService : InputMethodService() {
             else -> {
                 var char = code.toChar()
                 if (isShift && char.isLetter()) char = char.uppercaseChar()
-                // Apply shortcuts / abbreviations
-                val text = applyShortcut(char.toString())
+                // Apply shortcuts then plugins
+                var text = applyShortcut(char.toString())
+                text = PluginManager.processText(text)
                 ic.commitText(text, 1)
             }
         }
