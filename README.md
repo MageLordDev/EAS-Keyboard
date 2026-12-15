@@ -1,54 +1,76 @@
 # EAS Keyboard
 
-**EnderArcane Studio** – Modern Android klavye.
+**EnderArcane Studio** – Modern Android klavye (Gboard tarzı, birebir kopya değil).
 
-Gboard tarzı özellikler, birebir kopya değil:
+## Özellikler
 
-- ✅ QWERTY + Semboller
-- ✅ Tek el modu
-- ✅ Hesap makinesi paneli (çeviri yerine)
-- ✅ Kısayollar / kısaltmalar (brb → birazdan dönerim vb.)
-- ✅ Sesli yazma (placeholder – SpeechRecognizer eklenecek)
-- ✅ Özelleştirme iskeleti (tema, tek el)
-- ✅ Plugin arayüzü (Java/Kotlin) – Python (Chaquopy) sonraki aşama
-- ✅ Siyah-kırmızı-beyaz tema
+| Özellik | Durum |
+|---------|-------|
+| QWERTY + Semboller | ✅ |
+| Türkçe karakterler (₺, ğ, ü, ş, ı, ö, ç long-press hazır iskelet) | ✅ Temel |
+| Hesap makinesi paneli (🧮 tuşu – çeviri yerine) | ✅ |
+| Tek el modu | ✅ |
+| Kısayollar / kısaltmalar | ✅ |
+| **Java/Kotlin Plugin sistemi** | ✅ Çalışıyor |
+| Örnek pluginler (sa→Selam, nbr→Naber, //upper) | ✅ |
+| Python plugin (Chaquopy) | ⏳ Sonraki |
+| Sesli yazma | ⏳ Placeholder |
+| Swipe / gesture typing | ❌ Planlandı |
+| Öneri çubuğu | ❌ Planlandı |
+| Tema (Siyah-Kırmızı-Beyaz) | ✅ |
 
-## Kurulum (geliştirici)
+## Kurulum
 
-1. Android Studio ile aç
-2. Sync Gradle
-3. Run → APK oluştur
-4. Telefonda **Ayarlar → Sistem → Diller ve giriş → Ekran klavyesi** → EAS Keyboard’u etkinleştir
-5. Bir metin alanına girip klavye seçiciden EAS Keyboard’u seç
+1. Android Studio ile projeyi aç
+2. Sync Gradle → Run (veya Build → Build APK)
+3. Telefona yükle
+4. **Ayarlar → Sistem → Diller ve giriş → Ekran klavyesi** → **EAS Keyboard** etkinleştir
+5. Herhangi bir metin alanına gir → klavye seçiciden **EAS Keyboard** seç
 
-## Özellik durumu (v0.1.0-alpha)
+## Hesap Makinesi
 
-| Özellik              | Durum          |
-|----------------------|----------------|
-| Temel yazma          | ✅ Çalışıyor   |
-| Tek el               | ✅             |
-| Hesap makinesi       | ✅             |
-| Kısayollar           | ✅ Basit       |
-| Sesli yazma          | ⏳ Placeholder |
-| Tema özelleştirme    | ⏳ Temel       |
-| Java plugin          | ⏳ Arayüz hazır|
-| Python plugin        | ⏳ Planlandı   |
-| Swipe / gesture      | ❌ Sonra       |
-| Öneri çubuğu         | ❌ Sonra       |
+Klavye altındaki **🧮** tuşuna bas.  
+Panel açılır → işlem yap → **=** ile sonucu metne basar.
 
-## Plugin örneği (Java)
+## Plugin Sistemi (Java)
+
+`KeyboardPlugin` arayüzünü implement et:
 
 ```kotlin
 class MyPlugin : KeyboardPlugin {
-    override val id = "my.plugin"
-    override val name = "Örnek Plugin"
+    override val id = "com.ornek.plugin"
+    override val name = "Benim Plugin"
     override val version = "1.0"
+
     override fun onTextCommit(text: String): String {
-        return if (text == "merhaba") "Merhaba! 👋" else text
+        return if (text == "selam") "Merhaba! 👋" else text
     }
+
+    override fun getSuggestions(composing: String): List<String> = emptyList()
 }
 ```
 
+`PluginManager.init()` içinde kayıt et veya ileride dosyadan yükle.
+
+### Gömülü örnekler
+- `sa` → `Selam! `
+- `nbr` → `Naber? `
+- `//upper merhaba` → `MERHABA`
+
+## Python Plugin (plan)
+
+Chaquopy ile Python interpreter gömülecek.  
+`.py` dosyaları `plugins/` klasöründen yüklenecek.
+
+## Geliştirme
+
+```bash
+git clone https://github.com/MageLordDev/EAS-Keyboard.git
+# Android Studio ile aç
+```
+
+minSdk 26 · targetSdk 35 · Kotlin
+
 ## Lisans
 
-MIT – EnderArcane Studio
+MIT © EnderArcane Studio
