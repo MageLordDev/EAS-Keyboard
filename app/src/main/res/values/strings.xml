@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EAS Keyboard</string>
+    <string name="ime_name">EAS Keyboard</string>
+    <string name="ime_settings">Klavye Ayarları</string>
+    <string name="subtype_tr">Türkçe</string>
+    <string name="subtype_en">English</string>
+    <string name="one_handed">Tek El Modu</string>
+    <string name="calculator">Hesap Makinesi</string>
+    <string name="voice">Sesli Yazma</string>
+    <string name="plugins">Eklentiler</string>
+    <string name="shortcuts">Kısayollar</string>
+    <string name="themes">Temalar</string>
+    <string name="enable_keyboard">Klavyeyi Etkinleştir</string>
+    <string name="select_keyboard">Klavye Seç</string>
+</resources>
