@@ -4,6 +4,22 @@
 
 ## Özellikler
 
+## İndirme (APK)
+
+**Hazır debug APK:**  
+[EAS-Keyboard-0.1.0-debug.apk](dist/EAS-Keyboard-0.1.0-debug.apk) (~6.1 MB)
+
+Kurulum:
+1. APK’yı telefona indir
+2. Bilinmeyen kaynaklardan yüklemeye izin ver
+3. Kur
+4. **Ayarlar → Sistem → Diller ve giriş → Ekran klavyesi** → EAS Keyboard etkinleştir
+5. Metin alanına girip klavye seçiciden seç
+
+> Debug sürümüdür. Release imzalı APK sonraki build’de eklenecek.
+
+
+
 | Özellik | Durum |
 |---------|-------|
 | QWERTY + Semboller | ✅ |
