@@ -50,6 +50,12 @@ class EASInputMethodService : InputMethodService() {
             KeyboardView.KEYCODE_CALCULATOR -> toggleCalculator()
             KeyboardView.KEYCODE_VOICE -> startVoiceInput()
             KeyboardView.KEYCODE_ONE_HANDED -> toggleOneHanded()
+            KeyboardView.KEYCODE_GLOBE -> { /* handled in view */ }
+            KeyboardView.KEYCODE_THEME -> { /* handled in view */ }
+            KeyboardView.KEYCODE_EMOJI -> {
+                // simple emoji insert for now
+                currentInputConnection?.commitText("😊", 1)
+            }
             else -> {
                 var char = code.toChar()
                 if (isShift && char.isLetter()) char = char.uppercaseChar()
