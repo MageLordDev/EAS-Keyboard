@@ -2,29 +2,42 @@ package com.enderarcane.keyboard.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 
 object Prefs {
-    private lateinit var prefs: SharedPreferences
+    private lateinit var sp: SharedPreferences
 
-    fun init(context: Context) {
-        prefs = context.getSharedPreferences("eas_keyboard", Context.MODE_PRIVATE)
+    fun init(ctx: Context) {
+        sp = ctx.getSharedPreferences("eas_keyboard", Context.MODE_PRIVATE)
     }
 
     var isOneHanded: Boolean
-        get() = prefs.getBoolean("one_handed", false)
-        set(value) = prefs.edit().putBoolean("one_handed", value).apply()
-
-    var theme: String
-        get() = prefs.getString("theme", "dark") ?: "dark"
-        set(value) = prefs.edit().putString("theme", value).apply()
+        get() = sp.getBoolean("one_handed", false)
+        set(v) = sp.edit().putBoolean("one_handed", v).apply()
 
     fun getShortcuts(): Map<String, String> {
-        // Example defaults – user can expand later
+        // built-in + user later
         return mapOf(
-            "brb" to "birazdan dönerim",
-            "ty" to "teşekkürler",
-            "np" to "rica ederim",
-            "omw" to "yoldayım"
+            "sa" to "Selam! ",
+            "nbr" to "Naber? ",
+            "tm" to "Tamam ",
+            "slm" to "Selam "
         )
+    }
+
+    fun savePrivateClip(items: List<String>) {
+        val arr = JSONArray()
+        items.take(30).forEach { arr.put(it) }
+        sp.edit().putString("private_clip", arr.toString()).apply()
+    }
+
+    fun loadPrivateClip(): List<String> {
+        val raw = sp.getString("private_clip", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 }
