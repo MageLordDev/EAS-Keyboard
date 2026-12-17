@@ -324,6 +324,10 @@ class KeyboardView @JvmOverloads constructor(
         }.start()
     }
 
+    fun showToast(msg: String) {
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+
     // ---------- Calculator (same as before, cleaned) ----------
     private fun createCalculatorPanel(): LinearLayout {
         val panel = LinearLayout(context).apply {
