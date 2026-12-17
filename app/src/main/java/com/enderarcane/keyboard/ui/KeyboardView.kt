@@ -4,25 +4,25 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import com.enderarcane.keyboard.ime.EASInputMethodService
+import com.enderarcane.keyboard.util.Prefs
 
 /**
- * Gboard-style keyboard:
- * - Always-visible number row
- * - Top toolbar (emoji / theme / one-hand / calc)
- * - Rounded keys, Turkish support
- * - Globe cycles language label (TR ↔ EN)
- * - Calculator panel
+ * EAS Keyboard – TR-Q, number row, key popup, emoji panel, private clipboard.
  */
 class KeyboardView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : LinearLayout(context, attrs) {
+) : FrameLayout(context, attrs) {
 
     companion object {
         const val KEYCODE_DELETE = -5
@@ -32,57 +32,73 @@ class KeyboardView @JvmOverloads constructor(
         const val KEYCODE_SYMBOLS = -2
         const val KEYCODE_ABC = -3
         const val KEYCODE_CALCULATOR = -10
-        const val KEYCODE_VOICE = -11
-        const val KEYCODE_ONE_HANDED = -12
-        const val KEYCODE_GLOBE = -13
         const val KEYCODE_EMOJI = -14
-        const val KEYCODE_THEME = -15
+        const val KEYCODE_CLIPBOARD = -16
+        const val KEYCODE_SETTINGS = -17
         const val KEYCODE_COMMA = 44
         const val KEYCODE_PERIOD = 46
     }
 
     private var onKeyListener: ((Int, Boolean) -> Unit)? = null
-    private var onActionListener: ((String) -> Unit)? = null
     private var isShifted = false
     private var isSymbols = false
-    private var isOneHanded = false
     private var isCalcVisible = false
-    private var langTr = true   // true = TR, false = EN label
+    private var isEmojiVisible = false
+    private var isClipVisible = false
 
-    // Theme colors (dark default, Gboard-like)
-    private var bgColor = Color.parseColor("#1F1F1F")
-    private var keyBg = Color.parseColor("#3C3C3C")
-    private var keySpecialBg = Color.parseColor("#2A2A2A")
-    private var accent = Color.parseColor("#8AB4F8")   // Gboard blue-ish, or keep red
-    private var textColor = Color.parseColor("#E8EAED")
-    private var toolbarBg = Color.parseColor("#1F1F1F")
+    private val bgColor = Color.parseColor("#1F1F1F")
+    private val keyBg = Color.parseColor("#3C3C3C")
+    private val keySpecialBg = Color.parseColor("#2C2C2C")
+    private val accent = Color.parseColor("#8AB4F8")
+    private val textColor = Color.parseColor("#E8EAED")
 
-    private val mainContainer = LinearLayout(context).apply {
-        orientation = VERTICAL
+    private val rootCol = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
         setBackgroundColor(bgColor)
-        setPadding(4, 6, 4, 8)
+        setPadding(3, 4, 3, 6)
     }
 
     private val toolbar = createToolbar()
     private val calcPanel = createCalculatorPanel()
-    private val rowsContainer = LinearLayout(context).apply { orientation = VERTICAL }
+    private val emojiPanel = createEmojiPanel()
+    private val clipPanel = createClipboardPanel()
+    private val rowsContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+    // Key popup (floating letter above key)
+    private val popup = TextView(context).apply {
+        setTextColor(Color.BLACK)
+        setBackgroundColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+        setPadding(18, 12, 18, 12)
+        visibility = View.GONE
+        elevation = 12f
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = 12f
+            setStroke(2, Color.parseColor("#CCCCCC"))
+        }
+    }
+
+    // Private clipboard (only this keyboard)
+    private val privateClip = mutableListOf<String>()
 
     init {
-        orientation = VERTICAL
-        addView(mainContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        mainContainer.addView(toolbar)
-        mainContainer.addView(calcPanel)
-        mainContainer.addView(rowsContainer)
+        addView(rootCol, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(popup, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        rootCol.addView(toolbar)
+        rootCol.addView(calcPanel)
+        rootCol.addView(emojiPanel)
+        rootCol.addView(clipPanel)
+        rootCol.addView(rowsContainer)
         showLetters()
         calcPanel.visibility = View.GONE
+        emojiPanel.visibility = View.GONE
+        clipPanel.visibility = View.GONE
     }
 
     fun setOnKeyListener(listener: (Int, Boolean) -> Unit) {
         onKeyListener = listener
-    }
-
-    fun setOnActionListener(listener: (String) -> Unit) {
-        onActionListener = listener
     }
 
     fun toggleShift() {
@@ -97,104 +113,269 @@ class KeyboardView @JvmOverloads constructor(
 
     fun showSymbols() {
         isSymbols = true
+        hidePanels()
         rebuildRows(symbolsLayout())
     }
 
     fun showLetters() {
         isSymbols = false
+        hidePanels()
         rebuildRows(lettersLayout())
-    }
-
-    fun setOneHanded(enabled: Boolean) {
-        isOneHanded = enabled
-        if (enabled) {
-            mainContainer.setPadding(72, 6, 8, 8)
-        } else {
-            mainContainer.setPadding(4, 6, 4, 8)
-        }
-        requestLayout()
     }
 
     fun setCalculatorVisible(visible: Boolean) {
         isCalcVisible = visible
+        hidePanels()
         calcPanel.visibility = if (visible) View.VISIBLE else View.GONE
-        toolbar.visibility = if (visible) View.GONE else View.VISIBLE
+        rowsContainer.visibility = if (visible) View.GONE else View.VISIBLE
     }
 
-    fun applyTheme(dark: Boolean) {
-        if (dark) {
-            bgColor = Color.parseColor("#1F1F1F")
-            keyBg = Color.parseColor("#3C3C3C")
-            keySpecialBg = Color.parseColor("#2A2A2A")
-            textColor = Color.parseColor("#E8EAED")
-            accent = Color.parseColor("#8AB4F8")
-        } else {
-            bgColor = Color.parseColor("#E8EAED")
-            keyBg = Color.parseColor("#FFFFFF")
-            keySpecialBg = Color.parseColor("#D2D4D7")
-            textColor = Color.parseColor("#202124")
-            accent = Color.parseColor("#1A73E8")
-        }
-        mainContainer.setBackgroundColor(bgColor)
-        toolbar.setBackgroundColor(bgColor)
-        if (!isSymbols) showLetters() else showSymbols()
-        // rebuild toolbar colors simply by recreating would be heavy; skip for now
+    fun showToast(msg: String) {
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
 
-    // ---------- Toolbar (Gboard style top icons) ----------
+    private fun hidePanels() {
+        calcPanel.visibility = View.GONE
+        emojiPanel.visibility = View.GONE
+        clipPanel.visibility = View.GONE
+        rowsContainer.visibility = View.VISIBLE
+        isCalcVisible = false
+        isEmojiVisible = false
+        isClipVisible = false
+    }
+
+    // ---------- Toolbar (drawn icons, no emoji) ----------
     private fun createToolbar(): LinearLayout {
         val bar = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(8, 4, 8, 6)
-            setBackgroundColor(toolbarBg)
+            setPadding(6, 2, 6, 4)
+            setBackgroundColor(bgColor)
         }
-        fun iconBtn(label: String, code: Int): TextView {
+        fun toolBtn(label: String, code: Int): TextView {
             return TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER
                 setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                setPadding(14, 10, 14, 10)
-                setOnClickListener { onKeyListener?.invoke(code, false) }
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(12, 10, 12, 10)
+                background = GradientDrawable().apply {
+                    setColor(keySpecialBg)
+                    cornerRadius = 8f
+                }
+                setOnClickListener {
+                    when (code) {
+                        KEYCODE_EMOJI -> toggleEmoji()
+                        KEYCODE_CLIPBOARD -> toggleClipboard()
+                        KEYCODE_CALCULATOR -> {
+                            hidePanels()
+                            isCalcVisible = !isCalcVisible
+                            calcPanel.visibility = if (isCalcVisible) View.VISIBLE else View.GONE
+                            rowsContainer.visibility = if (isCalcVisible) View.GONE else View.VISIBLE
+                        }
+                        KEYCODE_SETTINGS -> {
+                            try {
+                                val i = android.content.Intent(context, SettingsActivity::class.java)
+                                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(i)
+                            } catch (e: Exception) {
+                                showToast("Ayarlar açılamadı")
+                            }
+                        }
+                        else -> onKeyListener?.invoke(code, false)
+                    }
+                }
             }
         }
-        bar.addView(iconBtn("😊", KEYCODE_EMOJI))
-        bar.addView(iconBtn("📋", -20)) // clipboard placeholder
-        bar.addView(iconBtn("🎨", KEYCODE_THEME))
-        bar.addView(iconBtn("🖐", KEYCODE_ONE_HANDED))
-        bar.addView(iconBtn("🧮", KEYCODE_CALCULATOR))
+        // Text labels instead of emoji icons
+        bar.addView(toolBtn("Emoji", KEYCODE_EMOJI))
+        bar.addView(space(6))
+        bar.addView(toolBtn("Pano", KEYCODE_CLIPBOARD))
+        bar.addView(space(6))
+        bar.addView(toolBtn("Hesap", KEYCODE_CALCULATOR))
         val spacer = View(context)
         spacer.layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         bar.addView(spacer)
-        bar.addView(iconBtn("🎤", KEYCODE_VOICE))
+        bar.addView(toolBtn("Ayarlar", KEYCODE_SETTINGS))
         return bar
     }
 
-    // ---------- Layouts ----------
+    private fun space(w: Int): View = View(context).apply {
+        layoutParams = LinearLayout.LayoutParams(w, 1)
+    }
+
+    private fun toggleEmoji() {
+        isEmojiVisible = !isEmojiVisible
+        calcPanel.visibility = View.GONE
+        clipPanel.visibility = View.GONE
+        emojiPanel.visibility = if (isEmojiVisible) View.VISIBLE else View.GONE
+        rowsContainer.visibility = if (isEmojiVisible) View.GONE else View.VISIBLE
+    }
+
+    private fun toggleClipboard() {
+        isClipVisible = !isClipVisible
+        calcPanel.visibility = View.GONE
+        emojiPanel.visibility = View.GONE
+        clipPanel.visibility = if (isClipVisible) View.VISIBLE else View.GONE
+        rowsContainer.visibility = if (isClipVisible) View.GONE else View.VISIBLE
+        refreshClipList()
+    }
+
+    // ---------- Private clipboard panel ----------
+    private val clipList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun createClipboardPanel(): LinearLayout {
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#121212"))
+            setPadding(10, 8, 10, 8)
+            visibility = View.GONE
+        }
+        val title = TextView(context).apply {
+            text = "Gizli Pano (sadece bu klavye)"
+            setTextColor(accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(4, 0, 4, 8)
+        }
+        panel.addView(title)
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 280)
+        }
+        scroll.addView(clipList)
+        panel.addView(scroll)
+        val addBtn = TextView(context).apply {
+            text = "+ Seçili metni kaydet"
+            gravity = Gravity.CENTER
+            setTextColor(textColor)
+            setPadding(0, 12, 0, 12)
+            background = GradientDrawable().apply { setColor(keyBg); cornerRadius = 8f }
+            setOnClickListener {
+                val ic = (context as? EASInputMethodService)?.currentInputConnection
+                val selected = ic?.getSelectedText(0)?.toString()
+                val before = ic?.getTextBeforeCursor(200, 0)?.toString()
+                val text = when {
+                    !selected.isNullOrBlank() -> selected
+                    !before.isNullOrBlank() -> before.takeLast(80)
+                    else -> null
+                }
+                if (text != null) {
+                    privateClip.add(0, text)
+                    if (privateClip.size > 30) privateClip.removeLast()
+                    Prefs.savePrivateClip(privateClip)
+                    refreshClipList()
+                    showToast("Kaydedildi")
+                } else showToast("Metin yok")
+            }
+        }
+        panel.addView(addBtn)
+        return panel
+    }
+
+    private fun refreshClipList() {
+        clipList.removeAllViews()
+        val items = Prefs.loadPrivateClip().ifEmpty { privateClip }
+        if (items.isEmpty()) {
+            clipList.addView(TextView(context).apply {
+                text = "Pano boş – yazdığın metinleri buraya kaydedebilirsin.\nDiğer uygulamalar erişemez."
+                setTextColor(Color.parseColor("#888888"))
+                setPadding(8, 16, 8, 16)
+            })
+            return
+        }
+        items.forEach { item ->
+            val row = TextView(context).apply {
+                text = item.take(60) + if (item.length > 60) "…" else ""
+                setTextColor(textColor)
+                setPadding(12, 14, 12, 14)
+                background = GradientDrawable().apply {
+                    setColor(keyBg)
+                    cornerRadius = 8f
+                }
+                setOnClickListener {
+                    (context as? EASInputMethodService)?.commitText(item)
+                    hidePanels()
+                }
+                setOnLongClickListener {
+                    privateClip.remove(item)
+                    Prefs.savePrivateClip(privateClip)
+                    refreshClipList()
+                    true
+                }
+            }
+            val lp = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            lp.bottomMargin = 6
+            clipList.addView(row, lp)
+        }
+    }
+
+    // ---------- Emoji panel ----------
+    private fun createEmojiPanel(): LinearLayout {
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#121212"))
+            setPadding(6, 6, 6, 6)
+            visibility = View.GONE
+        }
+        val emojis = listOf(
+            "😀","😁","😂","🤣","😊","😍","😘","😜","🤔","😎",
+            "😢","😭","😡","👍","👎","👏","🙏","🔥","❤️","💔",
+            "✨","⭐","🎉","💯","✅","❌","👋","🤝","💪","👀",
+            "😅","😆","😉","😋","😌","😴","🤗","🤭","🤫","🤐",
+            "😷","🤒","🤕","🤢","🤮","🥵","🥶","🥴","😵","🤯"
+        )
+        emojis.chunked(10).forEach { rowE ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            rowE.forEach { e ->
+                val b = TextView(context).apply {
+                    text = e
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                    setPadding(0, 10, 0, 10)
+                    layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener {
+                        (context as? EASInputMethodService)?.commitText(e)
+                    }
+                }
+                row.addView(b)
+            }
+            panel.addView(row)
+        }
+        val close = TextView(context).apply {
+            text = "Kapat"
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            setPadding(0, 10, 0, 6)
+            setOnClickListener { hidePanels() }
+        }
+        panel.addView(close)
+        return panel
+    }
+
+    // ---------- TR-Q layouts ----------
     private data class KeyDef(val label: String, val code: Int, val wide: Boolean = false, val special: Boolean = false)
 
-    private fun numberRow(): List<KeyDef> =
-        listOf("1","2","3","4","5","6","7","8","9","0").map { KeyDef(it, it[0].code) }
+    private fun numberRow() = listOf("1","2","3","4","5","6","7","8","9","0").map { KeyDef(it, it[0].code) }
 
     private fun lettersLayout(): List<List<KeyDef>> {
-        val shiftLabel = if (isShifted) "⇧" else "⇧"
+        // Turkish-Q: extra letters on bottom / accessible
         return listOf(
             numberRow(),
-            listOf("q","w","e","r","t","y","u","i","o","p").map { KeyDef(it, it[0].code) },
-            listOf("a","s","d","f","g","h","j","k","l").map { KeyDef(it, it[0].code) },
+            listOf("q","w","e","r","t","y","u","ı","o","p","ğ","ü").map { KeyDef(it, it[0].code) },
+            listOf("a","s","d","f","g","h","j","k","l","ş","i").map { KeyDef(it, it[0].code) },
             listOf(
-                KeyDef(shiftLabel, KEYCODE_SHIFT, wide = true, special = true),
+                KeyDef("⇧", KEYCODE_SHIFT, wide = true, special = true),
                 KeyDef("z", 'z'.code), KeyDef("x", 'x'.code), KeyDef("c", 'c'.code),
                 KeyDef("v", 'v'.code), KeyDef("b", 'b'.code), KeyDef("n", 'n'.code),
-                KeyDef("m", 'm'.code),
+                KeyDef("m", 'm'.code), KeyDef("ö", 'ö'.code), KeyDef("ç", 'ç'.code),
                 KeyDef("⌫", KEYCODE_DELETE, wide = true, special = true)
             ),
             listOf(
                 KeyDef("?123", KEYCODE_SYMBOLS, wide = true, special = true),
                 KeyDef(",", KEYCODE_COMMA, special = true),
-                KeyDef("🌐", KEYCODE_GLOBE, special = true),
-                KeyDef(if (langTr) "TR" else "EN", KEYCODE_GLOBE, special = true),
                 KeyDef(" ", KEYCODE_SPACE),
                 KeyDef(".", KEYCODE_PERIOD, special = true),
                 KeyDef("⏎", KEYCODE_ENTER, wide = true, special = true)
@@ -204,18 +385,17 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun symbolsLayout(): List<List<KeyDef>> = listOf(
         numberRow(),
-        listOf("1","2","3","4","5","6","7","8","9","0").map { KeyDef(it, it[0].code) }, // keep numbers
         listOf("@","#","₺","_","&","-","+","(",")","/").map { KeyDef(it, it[0].code) },
+        listOf("=", "*", "\"", "'", ":", ";", "!", "?", "%", "€").map { KeyDef(it, it[0].code) },
         listOf(
-            KeyDef("=", '='.code), KeyDef("*", '*'.code), KeyDef("\"", '"'.code),
-            KeyDef("'", '\''.code), KeyDef(":", ':'.code), KeyDef(";", ';'.code),
-            KeyDef("!", '!'.code), KeyDef("?", '?'.code),
+            KeyDef("~", '~'.code), KeyDef("\\", '\\'.code), KeyDef("|", '|'.code),
+            KeyDef("<", '<'.code), KeyDef(">", '>'.code), KeyDef("[", '['.code),
+            KeyDef("]", ']'.code), KeyDef("{", '{'.code), KeyDef("}", '}'.code),
             KeyDef("⌫", KEYCODE_DELETE, wide = true, special = true)
         ),
         listOf(
             KeyDef("ABC", KEYCODE_ABC, wide = true, special = true),
             KeyDef(",", KEYCODE_COMMA, special = true),
-            KeyDef("🌐", KEYCODE_GLOBE, special = true),
             KeyDef(" ", KEYCODE_SPACE),
             KeyDef(".", KEYCODE_PERIOD, special = true),
             KeyDef("⏎", KEYCODE_ENTER, wide = true, special = true)
@@ -226,112 +406,92 @@ class KeyboardView @JvmOverloads constructor(
         rowsContainer.removeAllViews()
         rows.forEach { row ->
             val rowLayout = LinearLayout(context).apply {
-                orientation = HORIZONTAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = 5
+                layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = 4
                 }
             }
-            row.forEach { key ->
-                rowLayout.addView(createKeyButton(key))
-            }
+            row.forEach { key -> rowLayout.addView(createKeyButton(key)) }
             rowsContainer.addView(rowLayout)
         }
     }
 
     private fun createKeyButton(key: KeyDef): View {
-        val display = when {
-            isShifted && key.label.length == 1 && key.label[0].isLetter() -> key.label.uppercase()
-            else -> key.label
-        }
+        val display = if (isShifted && key.label.length == 1 && key.label[0].isLetter())
+            key.label.uppercase() else key.label
+
         val btn = TextView(context).apply {
             text = display
             gravity = Gravity.CENTER
             setTextColor(textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, when {
-                key.label == " " -> 14f
-                key.wide -> 15f
-                key.label.length > 1 -> 13f
-                else -> 18f
+                key.code == KEYCODE_SPACE -> 14f
+                key.wide || key.label.length > 1 -> 13f
+                else -> 17f
             })
-            typeface = Typeface.DEFAULT
-            setPadding(0, 16, 0, 16)
-            background = createKeyBackground(key.special)
+            setPadding(0, 15, 0, 15)
+            background = GradientDrawable().apply {
+                setColor(if (key.special) keySpecialBg else keyBg)
+                cornerRadius = 10f
+            }
             isClickable = true
             isFocusable = true
 
-            setOnClickListener {
-                animatePress()
-                when (key.code) {
-                    KEYCODE_GLOBE -> {
-                        langTr = !langTr
-                        if (!isSymbols) showLetters()
-                        Toast.makeText(context, if (langTr) "TR" else "EN", Toast.LENGTH_SHORT).show()
+            setOnTouchListener { v, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(30).start()
+                        if (key.code > 0 && key.label.length == 1) showPopup(v, display)
                     }
-                    KEYCODE_THEME -> {
-                        // toggle simple theme
-                        val isDark = bgColor == Color.parseColor("#1F1F1F")
-                        applyTheme(!isDark)
-                        Toast.makeText(context, if (isDark) "Açık tema" else "Koyu tema", Toast.LENGTH_SHORT).show()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(40).start()
+                        hidePopup()
+                        if (ev.action == MotionEvent.ACTION_UP) {
+                            onKeyListener?.invoke(key.code, isShifted)
+                            if (key.code > 0 && isShifted && !isSymbols) {
+                                isShifted = false
+                                showLetters()
+                            }
+                        }
                     }
-                    else -> onKeyListener?.invoke(key.code, isShifted)
                 }
-                if (key.code == KEYCODE_SHIFT) {
-                    // handled outside
-                } else if (key.code > 0 && isShifted && !isSymbols) {
-                    isShifted = false
-                    showLetters()
-                }
-            }
-            setOnLongClickListener {
-                // Long press for Turkish chars on base letters
-                val longMap = mapOf(
-                    'c' to "ç", 'g' to "ğ", 'i' to "ı", 'o' to "ö",
-                    's' to "ş", 'u' to "ü", 'C' to "Ç", 'G' to "Ğ",
-                    'I' to "İ", 'O' to "Ö", 'S' to "Ş", 'U' to "Ü"
-                )
-                val ch = key.label.firstOrNull()
-                if (ch != null && longMap.containsKey(ch)) {
-                    val alt = longMap[ch]!!
-                    onKeyListener?.invoke(alt[0].code, false)
-                    true
-                } else false
+                true
             }
         }
-
         val weight = when {
-            key.code == KEYCODE_SPACE -> 4.8f
-            key.wide -> 1.6f
+            key.code == KEYCODE_SPACE -> 4.5f
+            key.wide -> 1.55f
             else -> 1f
         }
         btn.layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, weight).apply {
-            marginStart = 2
-            marginEnd = 2
+            marginStart = 2; marginEnd = 2
         }
         return btn
     }
 
-    private fun createKeyBackground(special: Boolean = false): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(if (special) keySpecialBg else keyBg)
-            cornerRadius = 10f
-        }
+    private fun showPopup(anchor: View, text: String) {
+        popup.text = text
+        popup.visibility = View.VISIBLE
+        popup.measure(0, 0)
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val rootLoc = IntArray(2)
+        getLocationInWindow(rootLoc)
+        val x = loc[0] - rootLoc[0] + (anchor.width - popup.measuredWidth) / 2
+        val y = loc[1] - rootLoc[1] - popup.measuredHeight - 8
+        popup.x = x.toFloat().coerceAtLeast(0f)
+        popup.y = y.toFloat().coerceAtLeast(0f)
     }
 
-    private fun View.animatePress() {
-        animate().scaleX(0.94f).scaleY(0.94f).setDuration(35).withEndAction {
-            animate().scaleX(1f).scaleY(1f).setDuration(50).start()
-        }.start()
+    private fun hidePopup() {
+        popup.visibility = View.GONE
     }
 
-    fun showToast(msg: String) {
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-    }
-
-    // ---------- Calculator (same as before, cleaned) ----------
+    // ---------- Calculator ----------
     private fun createCalculatorPanel(): LinearLayout {
         val panel = LinearLayout(context).apply {
-            orientation = VERTICAL
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#121212"))
             setPadding(10, 8, 10, 8)
             visibility = View.GONE
@@ -344,7 +504,6 @@ class KeyboardView @JvmOverloads constructor(
             setPadding(8, 8, 8, 10)
         }
         panel.addView(display)
-
         val buttons = listOf(
             listOf("C", "⌫", "%", "÷"),
             listOf("7", "8", "9", "×"),
@@ -355,15 +514,11 @@ class KeyboardView @JvmOverloads constructor(
         var current = "0"
         var operator: String? = null
         var operand: Double? = null
-
         fun update() { display.text = current }
-
         buttons.forEach { row ->
             val rowL = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = 4
-                }
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4 }
             }
             row.forEach { label ->
                 val b = TextView(context).apply {
@@ -372,7 +527,7 @@ class KeyboardView @JvmOverloads constructor(
                     setTextColor(if (label in listOf("÷","×","-","+","=")) accent else textColor)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                     setPadding(0, 14, 0, 14)
-                    background = createKeyBackground()
+                    background = GradientDrawable().apply { setColor(keyBg); cornerRadius = 10f }
                     layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginStart = 3; marginEnd = 3
                     }
@@ -383,29 +538,22 @@ class KeyboardView @JvmOverloads constructor(
                             "±" -> current = if (current.startsWith("-")) current.drop(1) else "-$current"
                             "%" -> current = (current.toDoubleOrNull()?.div(100) ?: 0.0).toString()
                             in listOf("÷","×","-","+") -> {
-                                operand = current.toDoubleOrNull()
-                                operator = label
-                                current = "0"
+                                operand = current.toDoubleOrNull(); operator = label; current = "0"
                             }
                             "=" -> {
                                 val bVal = current.toDoubleOrNull() ?: 0.0
                                 val a = operand ?: 0.0
                                 val result = when (operator) {
-                                    "+" -> a + bVal
-                                    "-" -> a - bVal
-                                    "×" -> a * bVal
+                                    "+" -> a + bVal; "-" -> a - bVal; "×" -> a * bVal
                                     "÷" -> if (bVal != 0.0) a / bVal else Double.NaN
                                     else -> bVal
                                 }
                                 current = if (result == result.toLong().toDouble()) result.toLong().toString()
                                           else String.format("%.6f", result).trimEnd('0').trimEnd('.')
-                                operator = null
-                                operand = null
+                                operator = null; operand = null
                                 (context as? EASInputMethodService)?.commitText(current)
                             }
-                            else -> {
-                                current = if (current == "0" && label != ".") label else current + label
-                            }
+                            else -> current = if (current == "0" && label != ".") label else current + label
                         }
                         update()
                     }
