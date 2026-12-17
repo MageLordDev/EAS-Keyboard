@@ -6,34 +6,18 @@
 
 ## İndirme (APK)
 
-**Hazır debug APK:**  
-[EAS-Keyboard-0.1.0-debug.apk](dist/EAS-Keyboard-0.1.0-debug.apk) (~6.1 MB)
+**Güncel: v0.2.0** – Rakam satırı + toolbar + tema  
+[EAS-Keyboard-0.2.0-debug.apk](dist/EAS-Keyboard-0.2.0-debug.apk) (~6.1 MB)
 
-Kurulum:
-1. APK’yı telefona indir
-2. Bilinmeyen kaynaklardan yüklemeye izin ver
-3. Kur
-4. **Ayarlar → Sistem → Diller ve giriş → Ekran klavyesi** → EAS Keyboard etkinleştir
-5. Metin alanına girip klavye seçiciden seç
+Kurulum: APK kur → Ayarlar → Ekran klavyesi → EAS Keyboard etkinleştir → seç.
 
-> Debug sürümüdür. Release imzalı APK sonraki build’de eklenecek.
+Yeni özellikler:
+- Üstte sürekli **rakam satırı** (1-0)
+- Üst toolbar: emoji · panoya · **tema** · tek el · hesap
+- 🌐 / TR·EN ile dil etiketi
+- Uzun basınca Türkçe karakter (ç ğ ı ö ş ü)
+- Koyu / açık tema geçişi
 
-
-
-| Özellik | Durum |
-|---------|-------|
-| QWERTY + Semboller | ✅ |
-| Türkçe karakterler (₺, ğ, ü, ş, ı, ö, ç long-press hazır iskelet) | ✅ Temel |
-| Hesap makinesi paneli (🧮 tuşu – çeviri yerine) | ✅ |
-| Tek el modu | ✅ |
-| Kısayollar / kısaltmalar | ✅ |
-| **Java/Kotlin Plugin sistemi** | ✅ Çalışıyor |
-| Örnek pluginler (sa→Selam, nbr→Naber, //upper) | ✅ |
-| Python plugin (Chaquopy) | ⏳ Sonraki |
-| Sesli yazma | ⏳ Placeholder |
-| Swipe / gesture typing | ❌ Planlandı |
-| Öneri çubuğu | ❌ Planlandı |
-| Tema (Siyah-Kırmızı-Beyaz) | ✅ |
 
 ## Kurulum
 
